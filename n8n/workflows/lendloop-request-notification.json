@@ -1,0 +1,61 @@
+{
+  "id": "LendLoopNotify01",
+  "name": "LendLoop Notify",
+  "active": false,
+  "nodes": [
+    {
+      "name": "Loan event",
+      "id": "606fd126-b4a8-429b-b9ac-105745ebcf7a",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lendloop-events",
+        "responseMode": "lastNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "aeac88e9-54c6-4e2c-9f1c-eedb5966ad59"
+    },
+    {
+      "name": "Notify",
+      "id": "d840dc60-4ebd-4a8d-96c1-66c0af8835fb",
+      "parameters": {
+        "jsCode": "const flows = require('lendloop.cjs').create($env);\nawait flows.notify({headers:$json.headers, raw:(await this.helpers.getBinaryDataBuffer(0,\"data\")).toString(\"utf8\")});\nreturn [{json:{ok:true}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        320,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Loan event": {
+      "main": [
+        [
+          {
+            "node": "Notify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "errorWorkflow": "LendLoopErrors01"
+  }
+}

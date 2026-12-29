@@ -1,0 +1,30 @@
+services:
+  n8n:
+    build: ./n8n
+    ports:
+      - "127.0.0.1:5678:5678"
+    environment:
+      TZ: UTC
+      GENERIC_TIMEZONE: UTC
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      NODE_FUNCTION_ALLOW_EXTERNAL: lendloop.cjs
+      N8N_RUNNERS_TASK_TIMEOUT: 3600
+      EXECUTIONS_DATA_SAVE_ON_ERROR: none
+      EXECUTIONS_DATA_SAVE_ON_SUCCESS: none
+      EXECUTIONS_DATA_SAVE_MANUAL_EXECUTIONS: "false"
+      CONVEX_SITE_URL: ${CONVEX_SITE_URL:-}
+      EVENT_SECRET: ${EVENT_SECRET:-}
+      CALLBACK_SECRET: ${CALLBACK_SECRET:-}
+      OVERDUE_TOKEN: ${OVERDUE_TOKEN:-}
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n/workflows:/workflows:ro
+    depends_on:
+      - mailpit
+  mailpit:
+    image: axllent/mailpit:v1.27.8
+    ports:
+      - "127.0.0.1:8025:8025"
+volumes:
+  n8n_data:

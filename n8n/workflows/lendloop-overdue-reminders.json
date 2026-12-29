@@ -1,0 +1,62 @@
+{
+  "id": "LendLoopRemind01",
+  "name": "LendLoop Remind",
+  "active": false,
+  "nodes": [
+    {
+      "name": "09:00 UTC",
+      "id": "ea9669f2-8836-428e-b388-4d66561d88af",
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "Remind",
+      "id": "a132e0df-a221-4f2e-bdd9-65c4af085b61",
+      "parameters": {
+        "jsCode": "const flows = require('lendloop.cjs').create($env);\nawait flows.remind(new Date().toISOString().slice(0,10));\nreturn [{json:{ok:true}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        320,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "09:00 UTC": {
+      "main": [
+        [
+          {
+            "node": "Remind",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "errorWorkflow": "LendLoopErrors01"
+  }
+}
