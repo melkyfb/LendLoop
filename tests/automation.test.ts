@@ -1,0 +1,246 @@
+import { convexTest } from "convex-test";
+import { afterEach, expect, test, vi } from "vitest";
+import { api, internal } from "../convex/_generated/api";
+import schema from "../convex/schema";
+import { sign, verify } from "../convex/lib/signing";
+const modules = import.meta.glob("../convex/**/*.ts");
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+async function headers(body: string, stamp = Math.floor(Date.now() / 1000)) {
+  return new Headers({
+    "X-LendLoop-Timestamp": String(stamp),
+    "X-LendLoop-Signature": await sign(body, stamp, "callback"),
+    "Content-Type": "application/json",
+  });
+}
+test("authenticates exact bytes, direction and inclusive clock skew", async () => {
+  const body = '{"x":1}',
+    stamp = 1800000000,
+    h = await headers(body, stamp);
+  for (const offset of [-301, -300, 300, 301])
+    expect(await verify(body, h, "callback", stamp + offset)).toBe(
+      Math.abs(offset) <= 300,
+    );
+  expect(await verify(body + " ", h, "callback", stamp)).toBe(false);
+  expect(await verify(body, h, "event", stamp)).toBe(false);
+  h.set("X-LendLoop-Signature", "gg".repeat(32));
+  expect(await verify(body, h, "callback", stamp)).toBe(false);
+});
+const profile = () =>
+  Response.json({
+    id: "borrower",
+    primary_email_address_id: "main",
+    email_addresses: [
+      {
+        id: "main",
+        email_address: "b@example.test",
+        verification: { status: "verified" },
+      },
+    ],
+  });
+async function fixture() {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-29T23:59:59Z"));
+  vi.stubEnv("CALLBACK_SECRET", "callback")
+    .stubEnv("EVENT_SECRET", "event")
+    .stubEnv("OVERDUE_TOKEN", "read")
+    .stubEnv("CLERK_SECRET_KEY", "test")
+    .stubEnv("N8N_WEBHOOK_URL", "https://example.test/webhook");
+  const t = convexTest(schema, modules);
+  const { loanId, eventId } = await t.run(async (ctx) => {
+    const member = {
+      displayName: "Test",
+      role: "user",
+      isTrustedLender: false,
+    } as const;
+    const ownerId = await ctx.db.insert("users", {
+      ...member,
+      clerkId: "owner",
+    });
+    const borrowerId = await ctx.db.insert("users", {
+      ...member,
+      clerkId: "borrower",
+    });
+    const toolId = await ctx.db.insert("tools", {
+      ownerId,
+      name: "Drill",
+      category: "power_tools",
+      condition: "good",
+      description: "",
+      isAvailable: false,
+      isDeleted: false,
+    });
+    const loanId = await ctx.db.insert("loans", {
+      ownerId,
+      borrowerId,
+      toolId,
+      startDate: 0,
+      endDate: 0,
+      status: "approved",
+      reminderCount: 0,
+    });
+    const eventId = await ctx.db.insert("loanEvents", {
+      loanId,
+      transition: "approved",
+      actor: ownerId,
+      time: Date.now(),
+      toolName: "Drill",
+    });
+    await ctx.db.insert("deliveries", {
+      loanId,
+      eventId,
+      key: eventId,
+      recipientId: borrowerId,
+      state: "queued",
+      attempts: 0,
+      time: Date.now(),
+    });
+    return { loanId, eventId };
+  });
+  const post = async (path: string, input: object) => {
+    const body = JSON.stringify(input);
+    return t.fetch("/api/" + path, {
+      method: "POST",
+      body,
+      headers: await headers(body),
+    });
+  };
+  const claim = {
+    type: "claim",
+    key: "reminder:" + loanId + ":2026-12-29",
+    loanId,
+  };
+  return { t, post, claim, eventId };
+}
+
+test("overlapping runs and delayed receipts preserve the original claim", async () => {
+  const { t, post, claim } = await fixture();
+  const results = await Promise.all([
+    post("claim", claim),
+    post("claim", claim),
+  ]);
+  expect(
+    (await Promise.all(results.map((r) => r.json()))).filter((r) => r.claimed),
+  ).toHaveLength(1);
+  const time = Date.now();
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect(
+    await t.run((ctx) => ctx.db.query("automationLogs").first()),
+  ).toMatchObject({ code: "LEASE_EXPIRED" });
+  const receipt = { ...claim, type: "reminder", status: "sent" };
+  for (let i = 0; i < 2; i++)
+    expect((await post("loans/reminder-status", receipt)).status).toBe(200);
+  expect(
+    (await post("loans/reminder-status", { ...receipt, status: "failed" }))
+      .status,
+  ).toBe(409);
+  expect(await t.run((ctx) => ctx.db.get(claim.loanId))).toMatchObject({
+    reminderCount: 1,
+    lastReminderAt: time,
+  });
+});
+test("scoped overdue read and recheck before send", async () => {
+  const { t, post, claim } = await fixture();
+  vi.stubGlobal("fetch", profile);
+  expect((await t.fetch("/api/overdue-loans")).status).toBe(401);
+  const page = await (
+    await t.fetch("/api/overdue-loans", {
+      headers: { Authorization: "Bearer read" },
+    })
+  ).json();
+  expect(page.page).toEqual([
+    {
+      loanId: claim.loanId,
+      recipientEmail: "b@example.test",
+      dueDate: new Date(0).toISOString(),
+      toolName: "Drill",
+    },
+  ]);
+  await t.run((ctx) => ctx.db.patch(claim.loanId, { status: "returned" }));
+  expect(await (await post("claim", claim)).json()).toEqual({ claimed: false });
+  expect((await post("outcome", claim)).status).toBe(400);
+  await expect(t.query(api.automation.logs, {})).rejects.toThrow();
+});
+test.each([true, false])(
+  "bounded dispatch with verified email available=%s",
+  async (available) => {
+    const { t, eventId, claim } = await fixture();
+    const attempts: RequestInit[] = [];
+    vi.stubGlobal("fetch", async (url: string, opts: RequestInit) => {
+      if (url.includes("clerk.com"))
+        return available ? profile() : Response.json({});
+      attempts.push(opts);
+      return new Response(null, { status: 503 });
+    });
+    await t.action(internal.automation.dispatch, { key: eventId });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(attempts).toHaveLength(available ? 4 : 0);
+    const stamps: number[] = [];
+    for (const attempt of attempts) {
+      const body = String(attempt.body),
+        h = new Headers(attempt.headers);
+      const stamp = Number(h.get("X-LendLoop-Timestamp"));
+      stamps.push(stamp);
+      expect(await verify(body, h, "event", stamp)).toBe(true);
+      expect(JSON.parse(body)).toEqual({
+        eventId,
+        loanId: claim.loanId,
+        status: "approved",
+        recipientEmail: "b@example.test",
+        toolName: "Drill",
+        dueDate: new Date(0).toISOString(),
+      });
+    }
+    if (available)
+      expect(stamps.map((s) => s - stamps[0])).toEqual([0, 2, 6, 14]);
+    expect(
+      await t.run((ctx) => ctx.db.query("automationLogs").first()),
+    ).toMatchObject({
+      status: "failed",
+      code: available ? "WEBHOOK_FAILED" : "EMAIL_UNAVAILABLE",
+    });
+    expect((await t.run((ctx) => ctx.db.get(claim.loanId)))?.status).toBe(
+      "approved",
+    );
+  },
+);
+test("event review is final and error reports are allowlisted and idempotent", async () => {
+  const { t, eventId, post, claim } = await fixture();
+  expect(
+    await (await post("claim", { ...claim, key: eventId })).json(),
+  ).toEqual({ claimed: true });
+  const outcome = { ...claim, key: eventId, type: "outcome", status: "review" };
+  expect((await post("outcome", outcome)).status).toBe(200);
+  expect((await post("outcome", { ...outcome, status: "sent" })).status).toBe(
+    409,
+  );
+  const error = {
+    type: "error",
+    executionId: "42",
+    node: "Notify",
+    code: "WORKFLOW_FAILED",
+  };
+  expect((await post("error", { ...error, node: "secret" })).status).toBe(400);
+  for (let i = 0; i < 2; i++)
+    expect((await post("error", error)).status).toBe(200);
+  expect((await post("error", { ...error, node: "Remind" })).status).toBe(409);
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect(
+    await t.run((ctx) => ctx.db.query("automationLogs").collect()),
+  ).toHaveLength(2);
+});
+test("explicit review supersedes automatic expiry", async () => {
+  const { t, claim, post } = await fixture();
+  await post("claim", claim);
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  const receipt = { ...claim, type: "reminder", status: "review" };
+  for (let i = 0; i < 2; i++)
+    expect((await post("loans/reminder-status", receipt)).status).toBe(200);
+  expect(
+    (await post("loans/reminder-status", { ...receipt, status: "sent" }))
+      .status,
+  ).toBe(409);
+});
