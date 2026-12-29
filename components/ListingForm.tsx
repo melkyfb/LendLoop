@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useSession } from "@/app/providers";
 import { categories, type Fields } from "@/app/model";
 import { labels } from "./Board";
@@ -11,11 +11,15 @@ export function ListingForm({
   toolId?: string;
   onDone?: () => void;
 }) {
-  const { tools, create, update } = useSession();
+  const prefix = useId();
+  const { me, tools, create, update } = useSession();
   const current = tools.find((t) => t._id === toolId && !t.isDeleted);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  if (toolId && (!current?.owned || !current.isAvailable))
+  if (
+    toolId &&
+    (!current?.isAvailable || (!current.owned && me?.role !== "admin"))
+  )
     return <p role="alert">This listing can’t be edited right now.</p>;
   async function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -60,10 +64,10 @@ export function ListingForm({
           required
           minLength={2}
           maxLength={80}
-          aria-describedby="public-note"
+          aria-describedby={prefix + "-public"}
         />
       </label>
-      <small id="public-note">
+      <small id={prefix + "-public"}>
         Names are public. Leave out personal details, contact information and
         links.
       </small>
@@ -109,10 +113,10 @@ export function ListingForm({
           required
           maxLength={500}
           defaultValue={current?.description}
-          aria-describedby="notes"
+          aria-describedby={prefix + "-notes"}
         />
       </label>
-      <small id="notes">
+      <small id={prefix + "-notes"}>
         Describe what’s included. Leave out contact and pickup details.
       </small>
       {error && <p role="alert">{error}</p>}
