@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import {
   internalAction,
   internalMutation,
@@ -195,14 +195,30 @@ export const workflowError = internalMutation({
 });
 
 export const begin = internalMutation({
-  args: { key: v.string() },
-  handler: async (ctx, { key }) => {
+  args: { key: v.string(), expected: v.optional(v.number()) },
+  handler: async (ctx, { key, expected = 0 }) => {
     const d = await byKey(ctx, key);
-    if (!d?.eventId || d.state !== "queued" || d.attempts >= 4) return null;
+    if (
+      !d?.eventId ||
+      d.state !== "queued" ||
+      d.attempts !== expected ||
+      d.attempts >= 4
+    )
+      return null;
     const event = (await ctx.db.get(d.eventId))!,
       loan = (await ctx.db.get(d.loanId))!;
     await ctx.db.patch(d._id, { attempts: d.attempts + 1 });
+    // Commit a recovery job before doing network I/O. A claim or a newer
+    // attempt makes it harmless even if the action dies without cleanup.
+    const attempt = d.attempts + 1;
+    const watchdog: Id<"_scheduled_functions"> = await ctx.scheduler.runAfter(
+      60000,
+      internal.automation.result,
+      { key, attempt, retry: true, code: "DISPATCH_TIMEOUT" },
+    );
     return {
+      watchdog,
+      attempt,
       clerkId: (await ctx.db.get(d.recipientId))!.clerkId,
       eventId: d.eventId,
       loanId: d.loanId,
@@ -214,31 +230,45 @@ export const begin = internalMutation({
 });
 
 export const result = internalMutation({
-  args: { key: v.string(), retry: v.boolean(), code: v.string() },
-  handler: async (ctx, { key, retry, code }) => {
+  args: {
+    key: v.string(),
+    attempt: v.number(),
+    watchdog: v.optional(v.id("_scheduled_functions")),
+    retry: v.boolean(),
+    code: v.string(),
+  },
+  handler: async (ctx, { key, retry, code, attempt, watchdog }) => {
     const d = await byKey(ctx, key);
-    if (!d || d.state !== "queued") return;
+    if (!d || d.state !== "queued" || d.attempts !== attempt) return;
+    if (
+      watchdog &&
+      (await ctx.db.system.get(watchdog))?.state.kind === "pending"
+    )
+      await ctx.scheduler.cancel(watchdog);
     if (retry && d.attempts < 4)
       await ctx.scheduler.runAfter(
         1000 * 2 ** d.attempts,
         internal.automation.dispatch,
-        { key },
+        { key, expected: attempt },
       );
     else await record(ctx, d, "failed", code);
   },
 });
 
 export const dispatch = internalAction({
-  args: { key: v.string() },
-  handler: async (ctx, { key }): Promise<void> => {
-    const data = await ctx.runMutation(internal.automation.begin, { key });
+  args: { key: v.string(), expected: v.optional(v.number()) },
+  handler: async (ctx, { key, expected }): Promise<void> => {
+    const data = await ctx.runMutation(internal.automation.begin, {
+      key,
+      expected,
+    });
     if (!data) return;
+    const { watchdog, attempt, clerkId, ...event } = data;
     const url = process.env.N8N_WEBHOOK_URL,
       secret = process.env.EVENT_SECRET;
     let code = "CONFIG_MISSING",
       retry = false;
     if (url?.startsWith("https://") && secret) {
-      const { clerkId, ...event } = data;
       retry = true;
       try {
         code = "EMAIL_UNAVAILABLE";
@@ -249,6 +279,7 @@ export const dispatch = internalAction({
         const response = await fetch(url, {
           method: "POST",
           redirect: "error",
+          signal: AbortSignal.timeout(30000),
           body,
           headers: {
             "Content-Type": "application/json",
@@ -264,6 +295,12 @@ export const dispatch = internalAction({
         /* Never persist provider errors or addresses. */
       }
     }
-    await ctx.runMutation(internal.automation.result, { key, retry, code });
+    await ctx.runMutation(internal.automation.result, {
+      key,
+      retry,
+      code,
+      watchdog,
+      attempt,
+    });
   },
 });

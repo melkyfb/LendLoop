@@ -176,6 +176,11 @@ test.each([true, false])(
       return new Response(null, { status: 503 });
     });
     await t.action(internal.automation.dispatch, { key: eventId });
+    // Advance only to the next retry, so simulated time cannot overtake Web Crypto.
+    for (const delay of [2000, 4000, 8000]) {
+      await vi.advanceTimersByTimeAsync(delay + 5);
+      await t.finishInProgressScheduledFunctions();
+    }
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect(attempts).toHaveLength(available ? 4 : 0);
     const stamps: number[] = [];
@@ -243,4 +248,61 @@ test("explicit review supersedes automatic expiry", async () => {
     (await post("loans/reminder-status", { ...receipt, status: "sent" }))
       .status,
   ).toBe(409);
+});
+test("watchdog recovers a crashed action only while still queued", async () => {
+  const { t, eventId } = await fixture();
+  const key = eventId;
+  const send = vi.fn(async (url: string) =>
+    url.includes("clerk.com") ? profile() : new Response(null, { status: 400 }),
+  );
+  vi.stubGlobal("fetch", send);
+  await t.mutation(internal.automation.begin, { key });
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(
+    await t.run((ctx) => ctx.db.query("deliveries").first()),
+  ).toMatchObject({ state: "failed", attempts: 2 });
+});
+test("watchdog never redelivers claimed mail", async () => {
+  const { t, eventId, post, claim } = await fixture();
+  const send = vi.fn();
+  vi.stubGlobal("fetch", send);
+  await t.mutation(internal.automation.begin, { key: eventId });
+  await post("claim", { ...claim, key: eventId });
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect(send).not.toHaveBeenCalled();
+  expect(
+    await t.run((ctx) => ctx.db.query("deliveries").first()),
+  ).toMatchObject({ state: "review", attempts: 1 });
+});
+test("a deleted Clerk borrower does not block other overdue loans", async () => {
+  const { t, claim } = await fixture();
+  await t.run(async (ctx) => {
+    const { ownerId, toolId } = (await ctx.db.get(claim.loanId))!;
+    const borrowerId = await ctx.db.insert("users", {
+      clerkId: "deleted",
+      displayName: "Former member",
+      isTrustedLender: false,
+      role: "user",
+    });
+    await ctx.db.insert("loans", {
+      ownerId,
+      toolId,
+      borrowerId,
+      startDate: 0,
+      endDate: 0,
+      status: "approved",
+      reminderCount: 0,
+    });
+  });
+  vi.stubGlobal("fetch", async (url: string) =>
+    url.endsWith("/deleted") ? new Response(null, { status: 404 }) : profile(),
+  );
+  const response = await t.fetch("/api/overdue-loans", {
+    headers: { Authorization: "Bearer read" },
+  });
+  expect(response.status).toBe(200);
+  expect((await response.json()).page).toMatchObject([
+    { loanId: claim.loanId },
+  ]);
 });
