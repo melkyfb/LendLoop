@@ -1,3 +1,7 @@
+import {
+  paginationOptsValidator,
+  paginationResultValidator,
+} from "convex/server";
 import { v, ConvexError } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -17,8 +21,14 @@ export async function verifiedPrimary(
   if (!secret) throw new ConvexError("Identity service unavailable");
   const response = await fetch(
     "https://api.clerk.com/v1/users/" + encodeURIComponent(clerkId),
-    { headers: { Authorization: "Bearer " + secret }, redirect: "error" },
+    {
+      headers: { Authorization: "Bearer " + secret },
+      redirect: "error",
+      signal: AbortSignal.timeout(8000),
+    },
   );
+  if (response.status === 404)
+    throw new ConvexError("A verified primary email is required");
   if (!response.ok) throw new ConvexError("Identity service unavailable");
   const profile = await response.json();
   const primary = profile.email_addresses?.find(
@@ -129,11 +139,31 @@ export const me = query({
     return user ? project(user) : null;
   },
 });
+export async function requireVerified(ctx: QueryCtx) {
+  const identity = await ctx.auth.getUserIdentity();
+  if (identity?.emailVerified !== true)
+    throw new ConvexError("A verified email is required");
+  return requireUser(ctx);
+}
 export const list = query({
-  args: {},
-  returns: v.array(member),
-  handler: async (ctx) => {
+  args: { paginationOpts: paginationOptsValidator },
+  returns: paginationResultValidator(
+    v.object({ _id: v.id("users"), isTrustedLender: v.boolean() }),
+  ),
+  handler: async (ctx, { paginationOpts }) => {
     await requireAdmin(ctx);
-    return (await ctx.db.query("users").take(100)).map(project);
+    const result = await ctx.db
+      .query("users")
+      .paginate({
+        ...paginationOpts,
+        numItems: Math.min(paginationOpts.numItems, 100),
+      });
+    return {
+      ...result,
+      page: result.page.map(({ _id, isTrustedLender }) => ({
+        _id,
+        isTrustedLender,
+      })),
+    };
   },
 });

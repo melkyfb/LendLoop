@@ -17,7 +17,7 @@ A lender is a member acting on a tool they own. A borrower is a member requestin
 | List members, change trusted badge, inspect automation logs | No                 | No                                                                        | Yes                                 |
 | Promote to admin or run fixtures                            | No                 | No                                                                        | Deployment operator only            |
 
-The trusted badge is informational. The live admin loan and badge views use opaque member IDs. These allow correlation across loans. Neither projection includes email. Admin logs show the latest 100 sanitized outcomes. The member directory returns up to 100 members. See [users](../convex/users.ts#L58), [loans](../convex/loans.ts#L128) and [automation](../convex/automation.ts#L39).
+The trusted badge is informational. The live admin loan and badge views use opaque member IDs. These allow correlation across loans. Neither projection includes email. Admin logs show the latest 100 sanitized outcomes. The member directory returns only IDs and trust flags in pages of up to 100 members. See [users](../convex/users.ts#L58), [loans](../convex/loans.ts#L128) and [automation](../convex/automation.ts#L39).
 
 ## Boundaries and risks
 

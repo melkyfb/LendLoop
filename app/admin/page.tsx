@@ -9,7 +9,11 @@ import { useSession } from "@/app/providers";
 import { useState } from "react";
 import type { Member } from "@/app/model";
 
-function Badge({ member }: { member: Member }) {
+function Badge({
+  member,
+}: {
+  member: Pick<Member, "_id" | "isTrustedLender">;
+}) {
   const { trust } = useSession();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);

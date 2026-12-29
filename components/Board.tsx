@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -32,17 +32,31 @@ const icons = {
   other: Toolbox,
 };
 export function Board() {
-  const { loading, tools, me, error } = useSession();
+  const { loading, tools, me, error, filter, more } = useSession();
   const [category, setCategory] = useState<keyof typeof icons>("all");
   const [query, setQuery] = useState("");
   const search = useRef<HTMLInputElement>(null);
   const results = useRef<HTMLDivElement>(null);
-  const matches = tools.filter(
-    (tool) =>
-      !tool.isDeleted &&
-      (category === "all" || tool.category === category) &&
-      tool.name.toLowerCase().includes(query.trim().toLowerCase()),
-  );
+  useEffect(() => {
+    if (!filter) return;
+    const timer = setTimeout(
+      () =>
+        filter({
+          search: query.trim() || undefined,
+          category: category === "all" ? undefined : category,
+        }),
+      180,
+    );
+    return () => clearTimeout(timer);
+  }, [query, category, filter]);
+  const matches = filter
+    ? tools
+    : tools.filter(
+        (tool) =>
+          !tool.isDeleted &&
+          (category === "all" || tool.category === category) &&
+          tool.name.toLowerCase().includes(query.trim().toLowerCase()),
+      );
   function reset() {
     setCategory("all");
     setQuery("");
@@ -65,6 +79,7 @@ export function Board() {
           <input
             ref={search}
             type="search"
+            maxLength={80}
             aria-label="Search tools by name"
             placeholder="Search tools by name"
             value={query}
@@ -124,6 +139,11 @@ export function Board() {
           )
         )}
       </div>
+      {more && (
+        <button className="secondary" onClick={more}>
+          Load more tools
+        </button>
+      )}
     </>
   );
 }

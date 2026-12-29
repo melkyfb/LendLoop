@@ -39,6 +39,8 @@ export type Loan = {
 };
 export type Session = {
   demo: boolean;
+  filter?: (value: { search?: string; category?: Fields["category"] }) => void;
+  more?: () => void;
   loading: boolean;
   error: string | null;
   me: Member | null;
@@ -46,7 +48,7 @@ export type Session = {
   outgoing: Loan[];
   incoming: Loan[];
   allLoans: Loan[];
-  members: Member[];
+  members: Pick<Member, "_id" | "isTrustedLender">[];
   logs: { time: number; eventType: string; status: string; code?: string }[];
   signIn: () => void;
   signOut: () => void;

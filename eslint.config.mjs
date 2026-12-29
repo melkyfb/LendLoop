@@ -5,6 +5,8 @@ export default defineConfig([
   ...webVitals,
   ...typescript,
   globalIgnores([
+    "demo/assets/gsap.min.js",
+    "demo/.hyperframes/**",
     "convex/_generated/**",
     "playwright-report/**",
     "test-results/**",

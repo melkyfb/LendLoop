@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 const config: NextConfig = {
   devIndicators: false,
+  // Use the pinned compiler API. Some embedded Node runtimes drop CLI stdout.
+  experimental: { useTypeScriptCli: false },
   poweredByHeader: false,
   async headers() {
     return [

@@ -14,7 +14,8 @@ import { useEffect, useState, type ReactNode, Component } from "react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Context } from "./context";
-import type { Session } from "./model";
+import { usePathname } from "next/navigation";
+import type { Session, Fields } from "./model";
 
 class ServiceBoundary extends Component<{ children: ReactNode }> {
   state = { failed: false };
@@ -102,11 +103,31 @@ function Bridge({ children }: { children: ReactNode }) {
   }, [sync, isAuthenticated, identity]);
   const ready = !!identity && synced === identity && isAuthenticated;
   const me = useQuery(api.users.me, ready ? {} : "skip");
-  const admin = me?.role === "admin";
-  const guest = usePaginatedQuery(api.tools.listPublic, me ? "skip" : {}, opts);
+  const path = usePathname();
+  const admin = me?.role === "admin" && path === "/admin";
+  const board = path === "/";
+  const [filter, setFilter] = useState<{
+    search?: string;
+    category?: Fields["category"];
+  }>({});
+  const detailId = path.startsWith("/tools/") ? path.slice(7) : "";
+  const detail = useQuery(
+    api.tools.detail,
+    detailId ? { id: detailId, member: !!me } : "skip",
+  );
+  const guest = usePaginatedQuery(
+    api.tools.listPublic,
+    !me && board ? filter : "skip",
+    opts,
+  );
   const catalog = usePaginatedQuery(
     api.tools.listAuthenticated,
-    me ? {} : "skip",
+    me && board ? filter : admin ? {} : "skip",
+    opts,
+  );
+  const mine = usePaginatedQuery(
+    api.tools.owned,
+    me && path === "/listings" ? {} : "skip",
     opts,
   );
   const retired = usePaginatedQuery(
@@ -116,23 +137,41 @@ function Bridge({ children }: { children: ReactNode }) {
   );
   const incoming = usePaginatedQuery(
     api.loans.mine,
-    me ? { direction: "incoming" } : "skip",
+    me && path === "/incoming" ? { direction: "incoming" } : "skip",
     opts,
   );
   const outgoing = usePaginatedQuery(
     api.loans.mine,
-    me ? { direction: "outgoing" } : "skip",
+    me && (path === "/requests" || detailId)
+      ? { direction: "outgoing" }
+      : "skip",
     opts,
   );
   const all = usePaginatedQuery(api.loans.listAll, admin ? {} : "skip", opts);
-  const members = useQuery(api.users.list, admin ? {} : "skip");
+  const members = usePaginatedQuery(api.users.list, admin ? {} : "skip", opts);
   const logs = useQuery(api.automation.logs, admin ? {} : "skip");
-  useRemaining(guest);
-  useRemaining(catalog);
+  useRemaining(members);
+  useRemaining(mine);
   useRemaining(retired);
   useRemaining(incoming);
   useRemaining(outgoing);
   useRemaining(all);
+  useRemaining(
+    admin ? catalog : { status: "skip", loadMore: catalog.loadMore },
+  );
+  const page = me ? catalog : guest;
+  const pending = board
+    ? page.status === "LoadingFirstPage"
+    : detailId
+      ? detail === undefined
+      : !!me &&
+        (path === "/listings"
+          ? mine.isLoading
+          : path === "/requests"
+            ? outgoing.isLoading
+            : path === "/incoming"
+              ? incoming.isLoading
+              : admin && all.isLoading);
   const error =
     identity && (failed === identity || (!isLoading && !isAuthenticated))
       ? "Check your verified email and Clerk connection."
@@ -142,18 +181,25 @@ function Bridge({ children }: { children: ReactNode }) {
     me: me ?? null,
     error,
     loading:
-      !error &&
-      (isLoading ||
-        !auth.isLoaded ||
-        (!!identity && !me) ||
-        (me ? catalog : guest).status !== "Exhausted"),
-    tools: me
-      ? [...catalog.results, ...(admin ? retired.results : [])]
-      : guest.results,
+      !error && (isLoading || !auth.isLoaded || (!!identity && !me) || pending),
+    filter: setFilter,
+    more:
+      board && page.status === "CanLoadMore"
+        ? () => page.loadMore(40)
+        : undefined,
+    tools: detailId
+      ? detail
+        ? [detail]
+        : []
+      : path === "/listings"
+        ? mine.results
+        : admin
+          ? [...catalog.results, ...retired.results]
+          : page.results,
     outgoing: me ? outgoing.results : [],
     incoming: me ? incoming.results : [],
     allLoans: admin ? all.results : [],
-    members: members ?? [],
+    members: admin ? members.results : [],
     logs: logs ?? [],
     signIn: () => clerk.openSignIn({ forceRedirectUrl: location.href }),
     signOut: () => void clerk.signOut({ redirectUrl: "/" }),

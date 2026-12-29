@@ -4,7 +4,7 @@ import {
   paginationOptsValidator,
   paginationResultValidator,
 } from "convex/server";
-import { requireAdmin, requireUser } from "./users";
+import { requireAdmin, requireUser, requireVerified } from "./users";
 import { day, today, pending, record } from "./lib/events";
 import { status } from "./schema";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -13,7 +13,7 @@ export const request = mutation({
   args: { toolId: v.id("tools"), startDate: v.number(), endDate: v.number() },
   returns: v.id("loans"),
   handler: async (ctx, { toolId, startDate, endDate }) => {
-    const { _id: borrowerId } = await requireUser(ctx),
+    const { _id: borrowerId } = await requireVerified(ctx),
       tool = await ctx.db.get(toolId);
     if (
       !tool ||
@@ -66,7 +66,10 @@ function decision(next: "approved" | "declined" | "returned") {
     args: { id: v.id("loans") },
     returns: v.null(),
     handler: async (ctx, { id }) => {
-      const user = await requireUser(ctx),
+      const user =
+          next === "approved"
+            ? await requireVerified(ctx)
+            : await requireUser(ctx),
         loan = await ctx.db.get(id);
       if (
         !loan ||
@@ -183,12 +186,10 @@ export const mine = query({
       direction === "incoming"
         ? loans.withIndex("by_ownerId", (q) => q.eq("ownerId", user._id))
         : loans.withIndex("by_borrowerId", (q) => q.eq("borrowerId", user._id));
-    const page = await filtered
-      .order("desc")
-      .paginate({
-        ...paginationOpts,
-        numItems: Math.min(50, paginationOpts.numItems),
-      });
+    const page = await filtered.order("desc").paginate({
+      ...paginationOpts,
+      numItems: Math.min(50, paginationOpts.numItems),
+    });
     return {
       ...page,
       page: await Promise.all(page.page.map((l) => project(ctx, l, user._id))),

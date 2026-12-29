@@ -22,6 +22,14 @@ export const status = v.union(
 export const transition = status;
 export default defineSchema({
   users: defineTable({
+    fixtureRole: v.optional(
+      v.union(
+        v.literal("owner"),
+        v.literal("borrower"),
+        v.literal("secondBorrower"),
+        v.literal("admin"),
+      ),
+    ),
     clerkId: v.string(),
     displayName: v.string(),
     role,

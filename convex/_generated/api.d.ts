@@ -13,6 +13,12 @@ import type {
   FilterApi,
   FunctionReference,
 } from "convex/server";
+import type * as automation from "../automation.js";
+import type * as fixtures from "../fixtures.js";
+import type * as http from "../http.js";
+import type * as lib_events from "../lib/events.js";
+import type * as lib_signing from "../lib/signing.js";
+import type * as loans from "../loans.js";
 import type * as tools from "../tools.js";
 import type * as users from "../users.js";
 
@@ -25,6 +31,12 @@ import type * as users from "../users.js";
  * ```
  */
 declare const fullApi: ApiFromModules<{
+  automation: typeof automation;
+  fixtures: typeof fixtures;
+  http: typeof http;
+  "lib/events": typeof lib_events;
+  "lib/signing": typeof lib_signing;
+  loans: typeof loans;
   tools: typeof tools;
   users: typeof users;
 }>;

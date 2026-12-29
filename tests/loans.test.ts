@@ -20,7 +20,7 @@ async function setup() {
     });
   await t.mutation(internal.users.bootstrapAdmin, { clerkId: "admin" });
   const [owner, b, c, admin] = ["a", "b", "c", "admin"].map((subject) =>
-    t.withIdentity({ subject }),
+    t.withIdentity({ subject, emailVerified: true }),
   );
   const toolId = await owner.mutation(api.tools.create, fields);
   const startDate = Math.floor(Date.now() / 86400000) * 86400000;
@@ -96,7 +96,7 @@ test("the 26th pending request is blocked until old requests expire", async () =
       displayName: "Member",
     });
     const result = t
-      .withIdentity({ subject })
+      .withIdentity({ subject, emailVerified: true })
       .mutation(api.loans.request, dates);
     if (index === 25) await expect(result).rejects.toThrow(/too many/);
     else await result;
@@ -104,7 +104,7 @@ test("the 26th pending request is blocked until old requests expire", async () =
   vi.setSystemTime(Date.now() + 86400000);
   const tomorrow = dates.startDate + 86400000;
   await t
-    .withIdentity({ subject: "guest0" })
+    .withIdentity({ subject: "guest0", emailVerified: true })
     .mutation(api.loans.request, {
       toolId,
       startDate: tomorrow,
@@ -112,4 +112,14 @@ test("the 26th pending request is blocked until old requests expire", async () =
     });
   const loans = await t.run((ctx) => ctx.db.query("loans").collect());
   expect(loans.filter((l) => l.status === "declined")).toHaveLength(25);
+});
+test("verified accounts lose borrowing privileges if the current token is unverified", async () => {
+  const { t, dates } = await setup();
+  const stale = t.withIdentity({ subject: "c", emailVerified: false });
+  await expect(stale.mutation(api.tools.create, fields)).rejects.toThrow(
+    /verified/,
+  );
+  await expect(stale.mutation(api.loans.request, dates)).rejects.toThrow(
+    /verified/,
+  );
 });

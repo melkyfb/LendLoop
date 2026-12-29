@@ -106,6 +106,12 @@ test("sync requires a verified primary address, preserves privileges and keeps t
   await expect(
     neighbor.mutation(api.users.setTrustedLender, { userId: id, value: true }),
   ).rejects.toThrow(/Admin/);
-  await expect(neighbor.query(api.users.list, {})).rejects.toThrow(/Admin/);
-  expect(await owner.query(api.users.list, {})).toHaveLength(2);
+  await expect(
+    neighbor.query(api.users.list, { paginationOpts: filters.paginationOpts }),
+  ).rejects.toThrow(/Admin/);
+  const list = await owner.query(api.users.list, {
+    paginationOpts: filters.paginationOpts,
+  });
+  expect(list.page).toHaveLength(2);
+  expect(Object.keys(list.page[0]).sort()).toEqual(["_id", "isTrustedLender"]);
 });

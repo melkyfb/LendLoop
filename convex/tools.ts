@@ -6,7 +6,7 @@ import { v, type Infer } from "convex/values";
 import { query, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { category, condition } from "./schema";
-import { requireUser } from "./users";
+import { requireVerified, requireUser } from "./users";
 
 const filters = v.object({
   search: v.optional(v.string()),
@@ -120,7 +120,7 @@ export const create = mutation({
   args: fields,
   returns: v.id("tools"),
   handler: async (ctx, args) => {
-    const user = await requireUser(ctx);
+    const user = await requireVerified(ctx);
     return ctx.db.insert("tools", {
       ...args,
       ...clean(args),
@@ -185,6 +185,40 @@ export const retired = query({
     const page = await ctx.db
       .query("tools")
       .withIndex("by_active_category", (q) => q.eq("isDeleted", true))
+      .paginate({
+        ...paginationOpts,
+        numItems: Math.min(50, paginationOpts.numItems),
+      });
+    return {
+      ...page,
+      page: await Promise.all(
+        page.page.map((t) => projectMember(ctx, t, user._id)),
+      ),
+    };
+  },
+});
+
+export const detail = query({
+  args: { id: v.string(), member: v.boolean() },
+  returns: v.union(v.null(), v.object(publicFields), v.object(memberFields)),
+  handler: async (ctx, { id, member }) => {
+    const key = ctx.db.normalizeId("tools", id);
+    const tool = key ? await ctx.db.get(key) : null;
+    if (!tool || tool.isDeleted) return null;
+    if (!member) return projectPublic(tool);
+    return projectMember(ctx, tool, (await requireUser(ctx))._id);
+  },
+});
+export const owned = query({
+  args: { paginationOpts: paginationOptsValidator },
+  returns: paginationResultValidator(v.object(memberFields)),
+  handler: async (ctx, { paginationOpts }) => {
+    const user = await requireUser(ctx);
+    const page = await ctx.db
+      .query("tools")
+      .withIndex("by_ownerId", (q) =>
+        q.eq("ownerId", user._id).eq("isDeleted", false),
+      )
       .paginate({
         ...paginationOpts,
         numItems: Math.min(50, paginationOpts.numItems),

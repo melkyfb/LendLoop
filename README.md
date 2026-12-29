@@ -89,3 +89,15 @@ For a configured transport check, [smoke.mjs](tests/smoke.mjs) requires a real q
 | HTTP 401 or 409                    | Check clock skew, exact raw bytes and directional secret or bearer token for 401. For 409 compare the key, loan, endpoint and previous outcome before retrying. |
 | Empty reminder run                 | Check the UTC date, approved status, verified borrower and existing daily claim.                                                                                |
 | Docker unavailable                 | The browser demo and local test suites still work. Record live checks as pending.                                                                               |
+
+## Recreate the walkthrough
+
+Build in demo mode, run `pnpm start -H 127.0.0.1 -p 3168`, then run the following in a second terminal at the project root with FFmpeg, FFprobe and a Chromium browser installed.
+
+```sh
+node demo/capture.mjs
+cp node_modules/gsap/dist/gsap.min.js demo/assets/
+HYPERFRAMES_NO_TELEMETRY=1 pnpm dlx hyperframes@0.10.80 render demo --fps 30 --crf 19 --output demo/lendloop.mp4
+```
+
+The capture uses a new browser context with synthetic identities. The earlier pressure washer loan demonstrates a seeded reminder. The captioned film has no audio.
