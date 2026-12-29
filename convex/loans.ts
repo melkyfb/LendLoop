@@ -80,7 +80,7 @@ function decision(next: "approved" | "declined" | "returned") {
       const tool = await ctx.db.get(loan.toolId);
       if (
         !tool ||
-        tool.isDeleted ||
+        (tool.isDeleted && next !== "returned") ||
         tool.ownerId !== user._id ||
         tool.isAvailable === (next === "returned")
       )
@@ -100,7 +100,9 @@ function decision(next: "approved" | "declined" | "returned") {
             );
       }
       if (next !== "declined")
-        await ctx.db.patch(tool._id, { isAvailable: next === "returned" });
+        await ctx.db.patch(tool._id, {
+          isAvailable: next === "returned" && !tool.isDeleted,
+        });
       await record(ctx, loan, tool.name, user._id, next);
     },
   });

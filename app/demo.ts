@@ -8,8 +8,8 @@ import {
 } from "./model";
 const day = 86400000;
 const names = ["Maya Chen", "Eli Brooks", "Sam Rivera", "Alex Morgan"];
-export const personas: Member[] = names.map((displayName) => ({
-  _id: displayName.split(" ")[0].toLowerCase(),
+export const personas: Member[] = names.map((displayName, index) => ({
+  _id: ["maya", "eli", "sam", "alex"][index],
   displayName,
   isTrustedLender: displayName === names[1],
   role: displayName === names[3] ? "admin" : "user",
@@ -121,7 +121,7 @@ export function preview(
   const pending = (key: string) =>
     db.loans.filter((l) => l.toolId === key && l.status === "pending");
   const tools: Tool[] = db.items
-    .filter((t) => !t.isDeleted || admin)
+    .filter((t) => admin || (!t.isDeleted && (me || t.isAvailable)))
     .map(({ owner, ...t }) =>
       me
         ? {
@@ -168,7 +168,10 @@ export function preview(
       save();
     },
     async remove(key) {
-      Object.assign(editable(key), { isDeleted: true, isAvailable: false });
+      Object.assign(admin ? item(key) : editable(key), {
+        isDeleted: true,
+        isAvailable: false,
+      });
       pending(key).forEach((l) => change(l, "declined", "Listing retired"));
       save();
     },
@@ -212,11 +215,12 @@ export function preview(
     async decide(key, action) {
       const loan = db.loans.find((l) => l._id === key);
       check(loan && loan.owner === id);
-      const t = item(loan.toolId);
+      const t = db.items.find((t) => t._id === loan.toolId);
+      check(t && (!t.isDeleted || action === "markReturned"));
       if (action === "markReturned") {
         check(loan.status === "approved");
         change(loan, "returned");
-        t.isAvailable = true;
+        t.isAvailable = !t.isDeleted;
       } else {
         check(loan.status === "pending");
         if (action === "approve") {

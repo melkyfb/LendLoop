@@ -1,0 +1,7 @@
+.local
+.env*
+*.pdf
+demo/
+n8n/
+test-results/
+playwright-report/

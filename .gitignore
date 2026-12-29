@@ -15,4 +15,6 @@ test-results/
 .taste-skill/
 demo/assets/gsap.min.js
 demo/.hyperframes/
+
 .local/
+.vercel/

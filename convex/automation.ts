@@ -268,7 +268,13 @@ export const dispatch = internalAction({
       secret = process.env.EVENT_SECRET;
     let code = "CONFIG_MISSING",
       retry = false;
-    if (url?.startsWith("https://") && secret) {
+    if (
+      url &&
+      secret &&
+      (url.startsWith("https://") ||
+        (process.env.LENDLOOP_LOCAL_DOCKER === "1" &&
+          url === "http://n8n:5678/webhook/lendloop-events"))
+    ) {
       retry = true;
       try {
         code = "EMAIL_UNAVAILABLE";

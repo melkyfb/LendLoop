@@ -247,21 +247,27 @@ export function Listings({
             </span>
           </div>
           {moderation && <p>{t.description}</p>}
-          {t.isAvailable && !t.isDeleted && (
+          {(t.isAvailable || moderation) && !t.isDeleted && (
             <div className="row">
-              <button
-                onClick={() => {
-                  setEdit(t._id);
-                  modal.current?.showModal();
-                }}
-              >
-                Edit listing
-              </button>
+              {t.isAvailable && (
+                <button
+                  onClick={() => {
+                    setEdit(t._id);
+                    modal.current?.showModal();
+                  }}
+                >
+                  Edit listing
+                </button>
+              )}
               <Confirm
                 danger
                 label="Retire"
                 title={`Retire ${t.name}?`}
-                message="This removes the listing from the board and declines pending requests. Loan history stays available."
+                message={
+                  t.isAvailable
+                    ? "This removes the listing from the board and declines pending requests. Loan history stays available."
+                    : "This hides the listing. The current loan stays open until the owner confirms its return."
+                }
                 action={() => remove(t._id)}
               />
             </div>

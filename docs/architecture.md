@@ -42,7 +42,7 @@ sequenceDiagram
 
 A borrower can have one pending request per tool and cannot borrow their own tool. A successful new request closes expired pending requests before enforcing a limit of 25 current requests. An owner can decline a pending request manually. Convex transactions recheck the same tool and loan records on competing approvals. Once one wins, the competing request is no longer pending. Returned and declined loans are terminal.
 
-[Listing retirement](../convex/tools.ts) soft-deletes the tool and declines pending loans. Editing and retirement are locked while approved. Every normal transition [appends history and schedules a delivery](../convex/lib/events.ts) in the mutation. Network calls happen after commit. The diagram shows logical order, and delivery may lag or arrive out of order.
+[Listing retirement](../convex/tools.ts) soft-deletes the tool and declines pending loans. Editing is locked while approved. An administrator may retire a borrowed tool. The owner can still confirm return, and the retired listing remains hidden. Every normal transition [appends history and schedules a delivery](../convex/lib/events.ts) in the mutation. Network calls happen after commit. The diagram shows logical order, and delivery may lag or arrive out of order.
 
 ## One reminder per UTC run date
 

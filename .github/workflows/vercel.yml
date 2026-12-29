@@ -1,0 +1,67 @@
+name: Deploy LendLoop to Vercel
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Application mode
+        type: choice
+        options: [demo, live]
+        default: demo
+        required: true
+      target:
+        description: Vercel environment
+        type: choice
+        options: [preview, production]
+        default: preview
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: vercel-${{ inputs.mode }}-${{ inputs.target }}
+  cancel-in-progress: false
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: checks
+    environment: vercel-${{ inputs.mode }}-${{ inputs.target }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+      TARGET: ${{ inputs.target }}
+      MODE: ${{ inputs.mode }}
+      NEXT_TELEMETRY_DISABLED: '1'
+      VERCEL_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.24.0'
+      - run: npm install --global pnpm@11.25.0 vercel@69.10.0
+      - name: Verify linked project and pull configuration
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          : "${VERCEL_ORG_ID:?Missing GitHub environment variable}"
+          : "${VERCEL_PROJECT_ID:?Missing GitHub environment variable}"
+          : "${VERCEL_TOKEN:?Missing GitHub environment secret}"
+          vercel pull --yes --environment="$TARGET" --token="$VERCEL_TOKEN"
+          node infra/vercel-check.mjs
+      - name: Build the verified revision
+        run: |
+          flags=()
+          if [[ "$TARGET" == production ]]; then flags+=(--prod); fi
+          vercel build "${flags[@]}"
+      - name: Publish prebuilt output
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          flags=()
+          if [[ "$TARGET" == production ]]; then flags+=(--prod); fi
+          url=$(vercel deploy --prebuilt "${flags[@]}" --token="$VERCEL_TOKEN")
+          echo "[$MODE · $TARGET]($url) from $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"

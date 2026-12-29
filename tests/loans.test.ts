@@ -123,3 +123,50 @@ test("verified accounts lose borrowing privileges if the current token is unveri
     /verified/,
   );
 });
+
+test("only admins can retire a borrowed listing and a return never republishes it", async () => {
+  const { t, owner, b, c, admin, toolId, dates } = await setup();
+  const id = await b.mutation(api.loans.request, dates);
+  await owner.mutation(api.loans.approve, { id });
+  for (const actor of [c, owner])
+    await expect(
+      actor.mutation(api.tools.remove, { id: toolId }),
+    ).rejects.toThrow();
+  await admin.mutation(api.tools.remove, { id: toolId });
+  await expect(
+    admin.mutation(api.loans.markReturned, { id }),
+  ).rejects.toThrow();
+  await owner.mutation(api.loans.markReturned, { id });
+  expect(await t.run((ctx) => ctx.db.get(toolId))).toMatchObject({
+    isAvailable: false,
+    isDeleted: true,
+  });
+  const { page } = await b.query(api.loans.mine, {
+    direction: "outgoing",
+    paginationOpts: { numItems: 5, cursor: null },
+  });
+  expect(page[0].events.map((e) => e.transition)).toEqual([
+    "pending",
+    "approved",
+    "returned",
+  ]);
+});
+
+test("a forged admin role cannot retire another member's listing or decline its loan", async () => {
+  const { t, b, toolId, dates } = await setup();
+  const loan = await b.mutation(api.loans.request, dates);
+  const forged = t.withIdentity({
+    subject: "b",
+    emailVerified: true,
+    role: "admin",
+  });
+  const args = { id: toolId, role: "admin" };
+  await expect(b.mutation(api.tools.remove, args)).rejects.toThrow();
+  await expect(
+    forged.mutation(api.tools.remove, { id: toolId }),
+  ).rejects.toThrow();
+  expect((await t.run((ctx) => ctx.db.get(loan)))?.status).toBe("pending");
+  expect(await b.query(api.tools.get, { id: toolId })).toMatchObject({
+    isAvailable: true,
+  });
+});
