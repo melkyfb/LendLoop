@@ -115,3 +115,43 @@ test("sync requires a verified primary address, preserves privileges and keeps t
   expect(list.page).toHaveLength(2);
   expect(Object.keys(list.page[0]).sort()).toEqual(["_id", "isTrustedLender"]);
 });
+
+test("detail projections and owner listings enforce the same catalog boundary", async () => {
+  const t = convexTest(schema, modules);
+  const ownerId = await t.mutation(internal.users.upsert, {
+    clerkId: "owner",
+    displayName: "Owner",
+  });
+  const id = await t.run((ctx) =>
+    ctx.db.insert("tools", {
+      ownerId,
+      name: "Saw",
+      description: "Case included",
+      category: "other",
+      condition: "new",
+      isAvailable: true,
+      isDeleted: false,
+    }),
+  );
+  expect(await t.query(api.tools.detail, { id, member: false })).toEqual({
+    _id: id,
+    name: "Saw",
+    category: "other",
+  });
+  await expect(
+    t.query(api.tools.detail, { id, member: true }),
+  ).rejects.toThrow();
+  expect(
+    await t.query(api.tools.detail, { id: "bad", member: false }),
+  ).toBeNull();
+  const owner = t.withIdentity({ subject: "owner" });
+  expect(
+    (
+      await owner.query(api.tools.owned, {
+        paginationOpts: filters.paginationOpts,
+      })
+    ).page[0].owned,
+  ).toBe(true);
+  await owner.mutation(api.tools.remove, { id });
+  expect(await t.query(api.tools.detail, { id, member: false })).toBeNull();
+});

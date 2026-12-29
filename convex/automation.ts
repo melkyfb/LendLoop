@@ -207,7 +207,7 @@ export const begin = internalMutation({
       return null;
     const event = (await ctx.db.get(d.eventId))!,
       loan = (await ctx.db.get(d.loanId))!;
-    await ctx.db.patch(d._id, { attempts: d.attempts + 1 });
+    await ctx.db.patch(d._id, { attempts: d.attempts + 1, time: Date.now() });
     // Commit a recovery job before doing network I/O. A claim or a newer
     // attempt makes it harmless even if the action dies without cleanup.
     const attempt = d.attempts + 1;
@@ -302,5 +302,32 @@ export const dispatch = internalAction({
       watchdog,
       attempt,
     });
+  },
+});
+
+// A scheduled action can stop before its first mutation installs the watchdog.
+export const recoverQueue = internalMutation({
+  args: {},
+  returns: v.number(),
+  handler: async (ctx): Promise<number> => {
+    const time = Date.now();
+    const stale = await ctx.db
+      .query("deliveries")
+      .withIndex("by_state_time", (q) =>
+        q.eq("state", "queued").lt("time", time - 300000),
+      )
+      .take(50);
+    for (const job of stale) {
+      if (job.attempts >= 4) {
+        await record(ctx, job, "failed", "DISPATCH_TIMEOUT");
+        continue;
+      }
+      await ctx.db.patch(job._id, { time });
+      await ctx.scheduler.runAfter(0, internal.automation.dispatch, {
+        key: job.key,
+        expected: job.attempts,
+      });
+    }
+    return stale.length;
   },
 });

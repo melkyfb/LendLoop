@@ -14,6 +14,7 @@ import type {
   FunctionReference,
 } from "convex/server";
 import type * as automation from "../automation.js";
+import type * as crons from "../crons.js";
 import type * as fixtures from "../fixtures.js";
 import type * as http from "../http.js";
 import type * as lib_events from "../lib/events.js";
@@ -32,6 +33,7 @@ import type * as users from "../users.js";
  */
 declare const fullApi: ApiFromModules<{
   automation: typeof automation;
+  crons: typeof crons;
   fixtures: typeof fixtures;
   http: typeof http;
   "lib/events": typeof lib_events;

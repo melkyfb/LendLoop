@@ -306,3 +306,57 @@ test("a deleted Clerk borrower does not block other overdue loans", async () => 
     { loanId: claim.loanId },
   ]);
 });
+
+test("the n8n worker and Convex agree on signatures, claims and delivery receipts", async () => {
+  const { t, claim, eventId } = await fixture();
+  const { createRequire } = await import("node:module");
+  const send = vi.fn(async () => ({ accepted: ["b@example.test"] }));
+  const worker = createRequire(import.meta.url)("../n8n/lendloop.cjs").create(
+    { ...process.env, CONVEX_SITE_URL: "https://worker.test" },
+    {
+      send,
+      sleep: async () => {},
+      fetch: (url: string, init: RequestInit) =>
+        t.fetch(url.replace("https://worker.test", ""), init),
+    },
+  );
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (url.startsWith("https://api.clerk.com")) return profile();
+    const delivery = {
+      raw: init.body,
+      headers: Object.fromEntries(new Headers(init.headers)),
+    };
+    await worker.notify(delivery);
+    await worker.notify(delivery);
+    return Response.json({ ok: true });
+  });
+  await t.action(internal.automation.dispatch, { key: eventId });
+  await worker.remind("2026-12-29");
+  await worker.remind("2026-12-29");
+  expect(send).toHaveBeenCalledTimes(2);
+  const loan = await t.run((ctx) => ctx.db.get(claim.loanId));
+  expect(loan?.reminderCount).toBe(1);
+  expect(
+    (await t.run((ctx) => ctx.db.query("automationLogs").collect())).map(
+      (l) => l.status,
+    ),
+  ).toEqual(["sent", "sent"]);
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+});
+
+test("stale queued events recover even if dispatch never begins", async () => {
+  const { t, eventId } = await fixture();
+  expect(await t.mutation(internal.automation.recoverQueue, {})).toBe(0);
+  vi.setSystemTime(Date.now() + 6 * 60000);
+  expect(await t.mutation(internal.automation.recoverQueue, {})).toBe(1);
+  expect(await t.mutation(internal.automation.recoverQueue, {})).toBe(0);
+  vi.stubEnv("N8N_WEBHOOK_URL", "");
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  const d = await t.run((ctx) =>
+    ctx.db
+      .query("deliveries")
+      .withIndex("by_key", (q) => q.eq("key", eventId))
+      .unique(),
+  );
+  expect(d?.state).toBe("failed");
+});

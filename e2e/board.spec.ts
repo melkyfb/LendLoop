@@ -60,3 +60,21 @@ test("dates survive another borrower's approval", async ({ page, context }) => {
   await expect(page.getByLabel("Start date")).toHaveValue(date);
   await expect(page.getByLabel("End date")).toHaveValue(date);
 });
+
+test("board reflows at 200% zoom and keyboard users can reach search", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/");
+  await page.addStyleTag({ content: "body {zoom: 2}" });
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("link", { name: "Skip to content" }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("searchbox")).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    1280,
+  );
+});
