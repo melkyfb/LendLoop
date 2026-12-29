@@ -7,7 +7,7 @@ import { Header } from "@/components/Header";
 export const metadata = {
   title: "LendLoop | Community tool library",
   description: "Find and share tools with your neighbors.",
-  icons: { icon: "/mark.svg" },
+  icons: { icon: (process.env.NEXT_PUBLIC_BASE_PATH ?? "") + "/mark.svg" },
 };
 
 export default function Layout({ children }: { children: React.ReactNode }) {

@@ -1,4 +1,5 @@
 "use client";
+import { toolPath } from "@/app/paths";
 import { useId, useRef, useState, type ReactNode } from "react";
 import { useSession } from "@/app/providers";
 import type { Loan, Tool } from "@/app/model";
@@ -234,7 +235,7 @@ export function Listings({
               {t.isDeleted ? (
                 t.name
               ) : (
-                <Link href={"/tools/" + t._id}>{t.name}</Link>
+                <Link href={toolPath(t._id)}>{t.name}</Link>
               )}
             </h3>
             <span className="badge">

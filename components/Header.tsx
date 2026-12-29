@@ -52,7 +52,12 @@ export function Header() {
       <header>
         <div className="spread shell">
           <Link href="/" className="brand" onClick={close}>
-            <Image src="/mark.svg" alt="" width={42} height={42} />
+            <Image
+              src={(process.env.NEXT_PUBLIC_BASE_PATH ?? "") + "/mark.svg"}
+              alt=""
+              width={42}
+              height={42}
+            />
             LendLoop
           </Link>
           {me ? (
