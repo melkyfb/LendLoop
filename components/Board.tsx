@@ -1,4 +1,5 @@
 "use client";
+import { toolPath } from "@/app/paths";
 import Link from "next/link";
 import { useState, useRef, useEffect } from "react";
 import {
@@ -149,7 +150,7 @@ export function Board() {
 }
 function Card({ tool, signedIn }: { tool: Tool; signedIn: boolean }) {
   return (
-    <Link className="tool" href={"/tools/" + tool._id}>
+    <Link className="tool" href={toolPath(tool._id)}>
       <Illustration tool={tool} />
       <div className="tool-info">
         <div>
