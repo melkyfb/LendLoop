@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>LendLoop | Borrowing a drill</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #103c32;
+        color: #fbfaf4;
+        font-family: Arial, sans-serif;
+      }
+      #main {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+      }
+      section {
+        position: absolute;
+        inset: 0;
+        background: #103c32;
+      }
+      img {
+        position: absolute;
+        left: 205px;
+        top: 24px;
+        width: 1510px;
+        border-radius: 22px;
+      }
+      footer {
+        position: absolute;
+        left: 0;
+        bottom: 0;
+        width: 100%;
+        height: 136px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 40px;
+        font-size: 40px;
+      }
+      b {
+        font-size: 28px;
+        color: #d5f55e;
+        letter-spacing: 2px;
+      }
+      i {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        height: 9px;
+        background: #d5f55e;
+        width: 100%;
+        transform-origin: left;
+      }
+    </style>
+    <script src="assets/gsap.min.js"></script>
+  </head>
+  <body>
+    <div
+      id="main"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="45"
+      data-width="1920"
+      data-height="1080"
+    >
+      <section
+        id="scene1"
+        class="clip"
+        data-start="0"
+        data-duration="5"
+        data-track-index="1"
+      >
+        <img alt="" src="assets/1.png" />
+        <footer>
+          <b>01 / 09</b
+          ><span>Maya needs a drill. She can browse before she signs in.</span>
+        </footer>
+      </section>
+      <section
+        id="scene2"
+        class="clip"
+        data-start="5"
+        data-duration="5"
+        data-track-index="1"
+      >
+        <img alt="" src="assets/2.png" />
+        <footer>
+          <b>02 / 09</b
+          ><span>Searching for “drill” narrows the board to one match.</span>
+        </footer>
+      </section>
+      <section
+        id="scene3"
+        class="clip"
+        data-start="10"
+        data-duration="5"
+        data-track-index="1"
+      >
+        <img alt="" src="assets/3.png" />
+        <footer>
+          <b>03 / 09</b
+          ><span
+            >After signing in, Maya checks the tool and picks three days.</span
+          >
+        </footer>
+      </section>
+      <section
+        id="scene4"
+        class="clip"
+        data-start="15"
+        data-duration="5"
+        data-track-index="1"
+      >
+        <img alt="" src="assets/4.png" />
+        <footer>
+          <b>04 / 09</b
+          ><span>Maya can see the request while she waits for Eli.</span>
+        </footer>
+      </section>
+      <section
+        id="scene5"
+        class="clip"
+        data-start="20"
+        data-duration="5"
+        data-track-index="1"
+      >
+        <img alt="" src="assets/5.png" />
+        <footer>
+          <b>05 / 09</b
+          ><span>Eli reviews the dates and confirms the loan.</span>
+        </footer>
+      </section>
+      <section
+        id="scene6"
+        class="clip"
+        data-start="25"
+        data-duration="5"
+        data-track-index="1"
+      >
+        <img alt="" src="assets/6.png" />
+        <footer>
+          <b>06 / 09</b
+          ><span
+            >The drill is reserved. Maya sees the approval in her
+            activity.</span
+          >
+        </footer>
+      </section>
+      <section
+        id="scene7"
+        class="clip"
+        data-start="30"
+        data-duration="5"
+        data-track-index="1"
+      >
+        <img alt="" src="assets/7.png" />
+        <footer>
+          <b>07 / 09</b
+          ><span
+            >Earlier loan · Sam’s overdue washer has one recorded
+            reminder.</span
+          >
+        </footer>
+      </section>
+      <section
+        id="scene8"
+        class="clip"
+        data-start="35"
+        data-duration="5"
+        data-track-index="1"
+      >
+        <img alt="" src="assets/8.png" />
+        <footer>
+          <b>08 / 09</b
+          ><span>Back to the drill · Eli confirms that Maya returned it.</span>
+        </footer>
+      </section>
+      <section
+        id="scene9"
+        class="clip"
+        data-start="40"
+        data-duration="5"
+        data-track-index="1"
+      >
+        <img alt="" src="assets/9.png" />
+        <footer>
+          <b>09 / 09</b
+          ><span
+            >The drill is available again. Both neighbors keep the
+            history.</span
+          >
+        </footer>
+      </section>
+      <i></i>
+    </div>
+    <script>
+      const tl = gsap.timeline({ paused: true });
+      document.querySelectorAll("section").forEach((scene, index) => {
+        const t = index * 5;
+        tl.fromTo(scene, { opacity: 0 }, { opacity: 1, duration: 0.01 }, t);
+        tl.fromTo(
+          scene.querySelector("img"),
+          { scale: 0.976 },
+          { scale: 1, duration: 5, ease: "power1.out" },
+          t,
+        );
+        tl.fromTo(
+          scene.querySelector("span"),
+          { opacity: 0, y: 10 },
+          { opacity: 1, y: 0, duration: 0.34 },
+          t,
+        );
+      });
+      tl.fromTo(
+        "i",
+        { scaleX: 0 },
+        { scaleX: 1, ease: "none", duration: 45 },
+        0,
+      );
+      window.__timelines = { main: tl };
+    </script>
+  </body>
+</html>

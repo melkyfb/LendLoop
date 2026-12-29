@@ -1,0 +1,17 @@
+node_modules/
+.next/
+out/
+dist/
+coverage/
+.env*
+!.env.example
+.clerk/
+.convex/
+*.tsbuildinfo
+next-env.d.ts
+playwright-report/
+test-results/
+*.log
+.taste-skill/
+demo/assets/gsap.min.js
+demo/.hyperframes/
