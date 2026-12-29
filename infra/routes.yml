@@ -1,0 +1,25 @@
+tls:
+  certificates:
+    - certFile: /tls/server.crt
+      keyFile: /tls/server.key
+http:
+  routers:
+    app:
+      rule: "Host(`lendloop.local`)"
+      entryPoints: [websecure]
+      service: app
+      tls: {}
+    convex:
+      rule: "Host(`lendloop.local`)"
+      entryPoints: [convex]
+      service: convex
+      tls: {}
+  services:
+    app:
+      loadBalancer:
+        servers:
+          - url: http://app:3000
+    convex:
+      loadBalancer:
+        servers:
+          - url: http://backend:3210

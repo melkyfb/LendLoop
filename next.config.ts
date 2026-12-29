@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 const config: NextConfig = {
   devIndicators: false,
+  output: process.env.DOCKER_BUILD === "1" ? "standalone" : undefined,
   // Use the pinned compiler API. Some embedded Node runtimes drop CLI stdout.
   experimental: { useTypeScriptCli: false },
   poweredByHeader: false,

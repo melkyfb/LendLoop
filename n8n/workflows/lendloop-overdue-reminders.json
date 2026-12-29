@@ -35,10 +35,34 @@
         320,
         0
       ]
+    },
+    {
+      "name": "Run reminder check",
+      "id": "b96ae574-7eef-4f82-bcb1-33a7c3ee1f77",
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        220
+      ]
     }
   ],
   "connections": {
     "09:00 UTC": {
+      "main": [
+        [
+          {
+            "node": "Remind",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run reminder check": {
       "main": [
         [
           {

@@ -107,3 +107,28 @@ test("member publishes and retires a listing in a narrow layout", async ({
     320,
   );
 });
+
+test("retiring an active loan keeps the return action and the listing stays retired", async ({
+  page,
+  context,
+}) => {
+  await login(page, "Alex Morgan");
+  await page.goto("/admin");
+  const listing = page
+    .getByRole("article")
+    .filter({ hasText: "Pressure washer" })
+    .filter({ has: page.getByRole("button", { name: "Retire" }) });
+  await listing.getByRole("button", { name: "Retire" }).click();
+  await page.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByText("Retired", { exact: true })).toBeVisible();
+  const owner = await context.newPage();
+  await login(owner, "Eli Brooks");
+  await owner.goto("/incoming");
+  await owner.getByRole("button", { name: "Mark returned" }).click();
+  await owner.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByText("Returned", { exact: true })).toBeVisible();
+  const guest = await context.newPage();
+  await guest.goto("/");
+  await expect(guest.getByText("Cordless drill")).toBeVisible();
+  await expect(guest.getByText("Pressure washer")).toHaveCount(0);
+});

@@ -67,9 +67,49 @@ function smtp(message) {
     .sendMail(message);
 }
 
+// The n8n runner freezes built-in prototypes. Undici mutates Error.name
+// when idle sockets close, so use Node's non-pooled HTTP transport here.
+function transport(url, { method, headers, body }) {
+  const target = new URL(url);
+  if (target.protocol !== "https:" && target.origin !== "http://backend:3211")
+    throw Error("Invalid Convex origin");
+  const http =
+    target.protocol === "https:" ? require("node:https") : require("node:http");
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      target,
+      { method, headers, agent: false },
+      (res) => {
+        const chunks = [];
+        let size = 0;
+        res.on("error", reject);
+        res.on("data", (chunk) => {
+          size += chunk.length;
+          if (size > 1024 * 1024) res.destroy(new Error("Oversize response"));
+          else chunks.push(chunk);
+        });
+        res.on("end", () =>
+          resolve({
+            ok: res.statusCode >= 200 && res.statusCode < 300,
+            status: res.statusCode,
+            json: async () =>
+              JSON.parse(Buffer.concat(chunks).toString("utf8")),
+          }),
+        );
+      },
+    );
+    const timer = setTimeout(
+      () => req.destroy(new Error("Request timed out")),
+      10000,
+    );
+    req.on("close", () => clearTimeout(timer));
+    req.on("error", reject);
+    req.end(body);
+  });
+}
 exports.create = function create(
   env,
-  { fetch = globalThis.fetch, send = smtp, sleep = wait } = {},
+  { fetch = transport, send = smtp, sleep = wait } = {},
 ) {
   const origin = env.CONVEX_SITE_URL;
   const secrets = [env.CALLBACK_SECRET, env.EVENT_SECRET, env.OVERDUE_TOKEN];
@@ -97,7 +137,6 @@ exports.create = function create(
           redirect: "error",
           headers,
           body,
-          signal: AbortSignal.timeout(10000),
         });
       } catch {
         /* Network errors can be retried with the same key. */

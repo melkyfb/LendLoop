@@ -8,9 +8,10 @@ A lender is a member acting on a tool they own. A borrower is a member requestin
 
 | Operation                                                   | Guest              | Member                                                                    | Admin                               |
 | ----------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------- | ----------------------------------- |
-| Search active tools, including borrowed ones                | ID, name, category | Also condition, description, availability, own-tool flag and lender badge | Same as member                      |
+| Search tools                | Available only, ID, name, category | Also condition, description, availability, own-tool flag and lender badge | Same as member                      |
 | Create or request                                           | No                 | Create as self, request another member's available tool                   | Same as member                      |
 | Edit or retire an available tool                            | No                 | Own only                                                                  | Any active listing                  |
+| Retire a borrowed tool | No | No | Yes, preserving the active loan |
 | Inspect retired listings                                    | No                 | No                                                                        | Yes                                 |
 | Approve, decline, mark returned                             | No                 | Owner only                                                                | Owner only                          |
 | Read loan history                                           | No                 | Own incoming and outgoing, with counterpart name                          | Also all loans with participant IDs |

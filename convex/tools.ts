@@ -27,6 +27,7 @@ export const memberFields = {
 function activePage(
   ctx: QueryCtx,
   { search, category, paginationOpts }: Infer<typeof filters>,
+  publicOnly = false,
 ) {
   const name = search?.trim();
   const { numItems, cursor } = paginationOpts;
@@ -40,13 +41,19 @@ function activePage(
   const tools = ctx.db.query("tools");
   const results = name
     ? tools.withSearchIndex("search_name", (q) => {
-        const active = q.search("name", name).eq("isDeleted", false);
+        let active = q.search("name", name).eq("isDeleted", false);
+        if (publicOnly) active = active.eq("isAvailable", true);
         return category ? active.eq("category", category) : active;
       })
-    : tools.withIndex("by_active_category", (q) => {
-        const active = q.eq("isDeleted", false);
-        return category ? active.eq("category", category) : active;
-      });
+    : publicOnly
+      ? tools.withIndex("by_public_category", (q) => {
+          const active = q.eq("isDeleted", false).eq("isAvailable", true);
+          return category ? active.eq("category", category) : active;
+        })
+      : tools.withIndex("by_active_category", (q) => {
+          const active = q.eq("isDeleted", false);
+          return category ? active.eq("category", category) : active;
+        });
   return results.paginate({ numItems, cursor });
 }
 function projectPublic({ _id, name, category }: Doc<"tools">) {
@@ -73,7 +80,7 @@ export const listPublic = query({
   args: filters,
   returns: paginationResultValidator(v.object(publicFields)),
   handler: async (ctx, args) => {
-    const result = await activePage(ctx, args);
+    const result = await activePage(ctx, args, true);
     return { ...result, page: result.page.map(projectPublic) };
   },
 });
@@ -130,13 +137,13 @@ export const create = mutation({
     });
   },
 });
-async function editable(ctx: QueryCtx, id: Id<"tools">) {
+async function editable(ctx: QueryCtx, id: Id<"tools">, retiring = false) {
   const user = await requireUser(ctx),
     tool = await ctx.db.get(id);
   if (
     !tool ||
     tool.isDeleted ||
-    !tool.isAvailable ||
+    (!tool.isAvailable && !(retiring && user.role === "admin")) ||
     (user._id !== tool.ownerId && user.role !== "admin")
   )
     throw new ConvexError("This listing cannot be changed.");
@@ -154,7 +161,7 @@ export const remove = mutation({
   args: { id: v.id("tools") },
   returns: v.null(),
   handler: async (ctx, { id }) => {
-    const { tool, user } = await editable(ctx, id);
+    const { tool, user } = await editable(ctx, id, true);
     for (const loan of await pending(ctx, id))
       await record(
         ctx,
@@ -205,7 +212,7 @@ export const detail = query({
     const key = ctx.db.normalizeId("tools", id);
     const tool = key ? await ctx.db.get(key) : null;
     if (!tool || tool.isDeleted) return null;
-    if (!member) return projectPublic(tool);
+    if (!member) return tool.isAvailable ? projectPublic(tool) : null;
     return projectMember(ctx, tool, (await requireUser(ctx))._id);
   },
 });

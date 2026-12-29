@@ -9,7 +9,8 @@ export default defineConfig({
   expect: { timeout: 12000 },
   use: {
     baseURL,
-    launchOptions: existsSync(brave) ? { executablePath: brave } : {},
+    launchOptions:
+      !process.env.CI && existsSync(brave) ? { executablePath: brave } : {},
   },
   webServer: {
     reuseExistingServer: !process.env.CI,

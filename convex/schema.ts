@@ -45,10 +45,11 @@ export default defineSchema({
     isDeleted: v.boolean(),
   })
     .index("by_ownerId", ["ownerId", "isDeleted"])
+    .index("by_public_category", ["isDeleted", "isAvailable", "category"])
     .index("by_active_category", ["isDeleted", "category"])
     .searchIndex("search_name", {
       searchField: "name",
-      filterFields: ["isDeleted", "category"],
+      filterFields: ["isDeleted", "isAvailable", "category"],
     }),
   loans: defineTable({
     toolId: v.id("tools"),

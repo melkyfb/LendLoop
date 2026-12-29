@@ -12,7 +12,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
-test("public search drops retired matches while preserving borrowed inventory and hiding private fields", async () => {
+test("public search drops retired matches while hiding borrowed inventory and hiding private fields", async () => {
   const t = convexTest(schema, modules);
   const [kept, deleted] = await t.run(async (ctx) => {
     const ownerId = await ctx.db.insert("users", {
@@ -27,7 +27,7 @@ test("public search drops retired matches while preserving borrowed inventory an
       category: "power_tools",
       condition: "good",
       description: "Private",
-      isAvailable: false,
+      isAvailable: true,
       isDeleted: false,
     } as const;
     await ctx.db.insert("tools", { ...fields, category: "other" });
@@ -43,6 +43,22 @@ test("public search drops retired matches while preserving borrowed inventory an
   expect(guest.page).toEqual([
     { _id: kept, category: "power_tools", name: "Cordless drill" },
   ]);
+  await t.run((ctx) => ctx.db.patch(kept, { isAvailable: false }));
+  expect((await t.query(api.tools.listPublic, filters)).page).toEqual([]);
+  expect(
+    await t.query(api.tools.detail, { id: kept, member: false }),
+  ).toBeNull();
+  const first = await t.query(api.tools.listPublic, {
+    paginationOpts: { cursor: null, numItems: 1 },
+  });
+  const next = await t.query(api.tools.listPublic, {
+    paginationOpts: { cursor: first.continueCursor, numItems: 1 },
+  });
+  expect([...first.page, ...next.page].map((t) => t.name).sort()).toEqual([
+    "Cordless drill",
+    "Saw",
+  ]);
+  expect([...first.page, ...next.page].map((t) => t._id)).not.toContain(kept);
   await expect(t.query(api.tools.listAuthenticated, filters)).rejects.toThrow();
   const owner = t.withIdentity({ subject: "owner" });
   expect(
@@ -64,7 +80,7 @@ test("public search drops retired matches while preserving borrowed inventory an
         paginationOpts: filters.paginationOpts,
       })
     ).page,
-  ).toHaveLength(3);
+  ).toHaveLength(2);
 });
 test("sync requires a verified primary address, preserves privileges and keeps trust separate from administration", async () => {
   const t = convexTest(schema, modules);
@@ -155,3 +171,28 @@ test("detail projections and owner listings enforce the same catalog boundary", 
   await owner.mutation(api.tools.remove, { id });
   expect(await t.query(api.tools.detail, { id, member: false })).toBeNull();
 });
+
+test.each(["banned", "locked"])(
+  "a %s Clerk account cannot sync a verified profile",
+  async (flag) => {
+    const t = convexTest(schema, modules);
+    vi.stubEnv("CLERK_SECRET_KEY", "test-key");
+    vi.stubGlobal("fetch", async () =>
+      Response.json({
+        id: "disabled",
+        [flag]: true,
+        primary_email_address_id: "primary",
+        email_addresses: [
+          {
+            id: "primary",
+            email_address: "disabled@example.test",
+            verification: { status: "verified" },
+          },
+        ],
+      }),
+    );
+    const caller = t.withIdentity({ subject: "disabled", emailVerified: true });
+    await expect(caller.action(api.users.sync, {})).rejects.toThrow(/verified/);
+    expect(await t.run((ctx) => ctx.db.query("users").collect())).toEqual([]);
+  },
+);
