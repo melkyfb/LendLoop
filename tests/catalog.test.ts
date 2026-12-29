@@ -1,0 +1,111 @@
+import { convexTest } from "convex-test";
+import { afterEach, expect, test, vi } from "vitest";
+import { api, internal } from "../convex/_generated/api";
+import schema from "../convex/schema";
+const modules = import.meta.glob("../convex/**/*.ts");
+const filters = {
+  paginationOpts: { numItems: 10, cursor: null },
+  search: "drill",
+  category: "power_tools" as const,
+};
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+test("public search drops retired matches while preserving borrowed inventory and hiding private fields", async () => {
+  const t = convexTest(schema, modules);
+  const [kept, deleted] = await t.run(async (ctx) => {
+    const ownerId = await ctx.db.insert("users", {
+      clerkId: "owner",
+      role: "user",
+      displayName: "Owner",
+      isTrustedLender: true,
+    });
+    const fields = {
+      ownerId,
+      name: "Cordless drill",
+      category: "power_tools",
+      condition: "good",
+      description: "Private",
+      isAvailable: false,
+      isDeleted: false,
+    } as const;
+    await ctx.db.insert("tools", { ...fields, category: "other" });
+    await ctx.db.insert("tools", { ...fields, name: "Saw" });
+    return [
+      await ctx.db.insert("tools", fields),
+      await ctx.db.insert("tools", fields),
+    ];
+  });
+  expect((await t.query(api.tools.listPublic, filters)).page).toHaveLength(2);
+  await t.run((ctx) => ctx.db.patch(deleted, { isDeleted: true }));
+  const guest = await t.query(api.tools.listPublic, filters);
+  expect(guest.page).toEqual([
+    { _id: kept, category: "power_tools", name: "Cordless drill" },
+  ]);
+  await expect(t.query(api.tools.listAuthenticated, filters)).rejects.toThrow();
+  const owner = t.withIdentity({ subject: "owner" });
+  expect(
+    (await owner.query(api.tools.listAuthenticated, filters)).page,
+  ).toEqual([
+    {
+      ...guest.page[0],
+      condition: "good",
+      description: "Private",
+      owned: true,
+      isAvailable: false,
+      isTrustedLender: true,
+      isDeleted: false,
+    },
+  ]);
+  expect(
+    (
+      await t.query(api.tools.listPublic, {
+        paginationOpts: filters.paginationOpts,
+      })
+    ).page,
+  ).toHaveLength(3);
+});
+test("sync requires a verified primary address, preserves privileges and keeps trust separate from administration", async () => {
+  const t = convexTest(schema, modules);
+  vi.stubEnv("CLERK_SECRET_KEY", "test-key");
+  let verified = false;
+  vi.stubGlobal("fetch", async () =>
+    Response.json({
+      id: "owner",
+      first_name: "Owner",
+      primary_email_address_id: "main",
+      email_addresses: [
+        {
+          id: "main",
+          email_address: "example@example.test",
+          verification: { status: verified ? "verified" : "unverified" },
+        },
+      ],
+    }),
+  );
+  const owner = t.withIdentity({ subject: "owner" });
+  await expect(owner.action(api.users.sync, {})).rejects.toThrow(/verified/);
+  verified = true;
+  const id = await owner.action(api.users.sync, {});
+  expect(await owner.query(api.users.me, {})).toEqual({
+    _id: id,
+    displayName: "Owner",
+    role: "user",
+    isTrustedLender: false,
+  });
+  await t.mutation(internal.users.bootstrapAdmin, { clerkId: "owner" });
+  expect(await owner.action(api.users.sync, {})).toBe(id);
+  const userId = await t.mutation(internal.users.upsert, {
+    clerkId: "neighbor",
+    displayName: "Neighbor",
+  });
+  await owner.mutation(api.users.setTrustedLender, { userId, value: true });
+  const neighbor = t.withIdentity({ subject: "neighbor" });
+  expect((await neighbor.query(api.users.me, {}))?.isTrustedLender).toBe(true);
+  await expect(
+    neighbor.mutation(api.users.setTrustedLender, { userId: id, value: true }),
+  ).rejects.toThrow(/Admin/);
+  await expect(neighbor.query(api.users.list, {})).rejects.toThrow(/Admin/);
+  expect(await owner.query(api.users.list, {})).toHaveLength(2);
+});
