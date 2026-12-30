@@ -34,3 +34,7 @@ The following development checks were recorded during the earlier local stack ru
 - All three workflows were imported and published. Two manual runs of the overdue workflow against the same fixture produced one reminder, one sent receipt and a reminder count of one. Mailpit contained ten messages in total. No external SMTP delivery was attempted. The 09:00 UTC scheduler was not observed firing.
 - GitHub Pages export passed direct navigation, reload, request, approval and return across two tabs on a local static server. No requests left the project origin. Actionlint checked all three workflows. Vercel deployment remains unverified.
 - Infrastructure restart and restore, external webhooks, live account revocation, cross-browser and screen-reader checks remain open. Delivery failure tests use simulations.
+
+## Local Redis queue verification
+
+After enabling queue mode, the stack grew from six to nine containers. Redis rejected unauthenticated access. With two workers ready, the development loan lifecycle produced jobs 1–3 and increased the Mailpit count from 10 to 13. Both workers processed jobs. A clean Redis restart with an idle queue preserved the counter at 3 and both workers recovered readiness. The [queue test](../infra/check-queue.sh) then produced jobs 4–6 and three more messages. This checks local recovery with an empty queue. It does not exercise an interrupted delivery, host failure or failover to another Redis instance.

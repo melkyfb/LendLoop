@@ -15,6 +15,10 @@ flowchart LR
   Report -->|Normalized error| Convex
 ```
 
+## Local dispatch
+
+In the [Docker stack](local-stack.md), n8n receives webhooks and schedules recurring jobs. Redis coordinates work between two n8n workers. An execution can be retried after a worker failure, so each workflow still checks its Convex delivery claim before sending mail. The diagram shows logical workflow calls independent of worker placement.
+
 ## State and consistency
 
 [Schema](../convex/schema.ts) indexes users by Clerk subject and tools by owner, active state and category. Name search filters active listings. Loans have owner and borrower indexes for dashboards, tool/status for competing requests and status/end date for overdue scans. Loan events preserve a tool name snapshot and transition history. Deliveries track attempts and claims. Automation logs track outcomes independently.
