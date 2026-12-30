@@ -33,11 +33,42 @@ services:
       test: ["CMD", "curl", "-fsS", "http://localhost:3210/version"]
       interval: 4s
       retries: 30
+  redis:
+    image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Run infra/prepare.sh}
+    command:
+      - sh
+      - -ec
+      - |
+        exec docker-entrypoint.sh redis-server - --appendonly yes --maxmemory-policy noeviction <<EOF
+        requirepass $$REDIS_PASSWORD
+        EOF
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -qx PONG']
+      interval: 3s
+      retries: 20
   n8n:
+    image: lendloop-local-n8n:latest
+    pull_policy: never
     depends_on:
+      redis:
+        condition: service_healthy
       postgres:
         condition: service_healthy
-    environment:
+    healthcheck: &n8n-health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5678/healthz/readiness').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 25
+    environment: &queue
+      EXECUTIONS_MODE: queue
+      QUEUE_BULL_REDIS_HOST: redis
+      QUEUE_BULL_REDIS_PASSWORD: ${REDIS_PASSWORD:?Run infra/prepare.sh}
+      QUEUE_HEALTH_CHECK_ACTIVE: "true"
+      OFFLOAD_MANUAL_EXECUTIONS_TO_WORKERS: "true"
       DB_TYPE: postgresdb
       DB_POSTGRESDB_HOST: postgres
       DB_POSTGRESDB_DATABASE: n8n
@@ -45,6 +76,32 @@ services:
       DB_POSTGRESDB_PASSWORD: ${N8N_PASSWORD:?}
       N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?}
       CONVEX_SITE_URL: http://backend:3211
+  worker:
+    image: lendloop-local-n8n:latest
+    pull_policy: never
+    command: ["worker", "--concurrency=5"]
+    scale: 2
+    stop_grace_period: 60s
+    depends_on:
+      n8n:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck: *n8n-health
+    environment:
+      <<: *queue
+      TZ: UTC
+      GENERIC_TIMEZONE: UTC
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      NODE_FUNCTION_ALLOW_EXTERNAL: lendloop.cjs
+      N8N_RUNNERS_TASK_TIMEOUT: 3600
+      EXECUTIONS_DATA_SAVE_ON_ERROR: none
+      EXECUTIONS_DATA_SAVE_ON_SUCCESS: none
+      EXECUTIONS_DATA_SAVE_MANUAL_EXECUTIONS: "false"
+      EVENT_SECRET: ${EVENT_SECRET:-}
+      CALLBACK_SECRET: ${CALLBACK_SECRET:-}
+      OVERDUE_TOKEN: ${OVERDUE_TOKEN:-}
   app:
     build:
       context: .
@@ -75,5 +132,6 @@ services:
       - ./infra/routes.yml:/routes.yml:ro
       - ./.local/tls:/tls:ro
 volumes:
+  redis_data:
   pgdata:
   convex_data:
