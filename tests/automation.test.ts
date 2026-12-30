@@ -257,6 +257,13 @@ test("watchdog recovers a crashed action only while still queued", async () => {
   );
   vi.stubGlobal("fetch", send);
   await t.mutation(internal.automation.begin, { key });
+  // Expire only the crashed attempt. Let the retry finish its async work
+  // before advancing the clock to its own watchdog deadline.
+  vi.advanceTimersByTime(60_000);
+  await t.finishInProgressScheduledFunctions();
+  expect(send).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(2_000);
+  await t.finishInProgressScheduledFunctions();
   await t.finishAllScheduledFunctions(vi.runAllTimers);
   expect(send).toHaveBeenCalledTimes(2);
   expect(
