@@ -6,6 +6,8 @@ Neighbors can search a shared tool board, request a loan and follow it through r
 
 [Open the interactive demo](https://melky.tech/LendLoop/) · [Watch the 45-second walkthrough](https://raw.githubusercontent.com/melkyfb/LendLoop/main/demo/lendloop.mp4) · [Architecture](docs/architecture.md) · [Security and permissions](docs/security.md) · [Verification record](docs/verification.md)
 
+[Case study](https://melky.tech/en/projects/lendloop/) · [Estudo de caso](https://melky.tech/pt/projetos/lendloop/)
+
 [![Guest tool board with name search and category filters](demo/assets/1.png)](demo/assets/1.png)
 
 **Browser demo** · Choose a sample account without signing up. Changes stay in this browser. The reminder is seeded and no email is sent. The film shows an earlier catalog. [Approval history](demo/assets/6.png) · [Earlier reminder](demo/assets/7.png) · [Mobile](demo/assets/mobile.png) · [Admin activity](demo/assets/admin.png)
